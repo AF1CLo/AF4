@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reproductor de Video</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --container-bg: #1e1e1e;
+            --control-bg: #2a2a2a;
+            --border-color: #444;
+            --text-color: #eee;
+            --danger-color: #ff3333;
+            --info-color: #3333ff;
+            --border-radius: 8px;
+        }
+        
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        .container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            width: 100%;
+            max-width: 1200px;
+            margin-bottom: 20px;
+        }
+        
+        .video-container {
+            background-color: var(--container-bg);
+            border-radius: var(--border-radius);
+            overflow: hidden;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 56.25%;
+        }
+        
+        .main-iframe {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        
+        .add-btn {
+            margin: 20px auto;
+            padding: 12px 30px;
+            background-color: var(--control-bg);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius);
+            cursor: pointer;
+            font-size: 16px;
+        }
+        
+        .controls {
+            display: flex;
+            padding: 12px;
+            background: var(--control-bg);
+            align-items: center;
+            gap: 8px;
+        }
+        
+        select {
+            padding: 8px 12px;
+            background: var(--container-bg);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 14px;
+            flex-grow: 1;
+        }
+        
+        input {
+            padding: 8px 12px;
+            background: var(--container-bg);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 14px;
+            display: none;
+        }
+        
+        .btn {
+            background: transparent;
+            border-radius: 6px;
+            width: 36px;
+            height: 36px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            border: 1px solid;
+        }
+        
+        .btn-delete {
+            color: var(--danger-color);
+            border-color: var(--danger-color);
+        }
+        
+        .btn-pip {
+            color: var(--info-color);
+            border-color: var(--info-color);
+        }
+        
+        .pip-window {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 300px;
+            height: 169px;
+            background: #000;
+            z-index: 9999;
+            border: 2px solid var(--info-color);
+            border-radius: var(--border-radius);
+            overflow: hidden;
+            resize: both;
+            display: none;
+        }
+        
+        .pip-header {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 30px;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            padding: 0 8px;
+            z-index: 1000;
+            cursor: move;
+        }
+        
+        .pip-close {
+            background: var(--danger-color);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .pip-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        
+        @media (max-width: 768px) {
+            .controls {
+                flex-wrap: nowrap;
+            }
+            
+            select {
+                width: 80%;
+            }
+            
+            .btn {
+                width: 30px;
+                height: 30px;
+            }
+            
+            .pip-window {
+                width: 200px;
+                height: 113px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="videoContainer"></div>
+    <button class="add-btn" id="addBtn">Añadir reproductor</button>
+    <div class="pip-window" id="pipWindow">
+        <div class="pip-header" id="pipHeader">
+            <button class="pip-close" id="pipClose">×</button>
+        </div>
+        <iframe class="pip-iframe" id="pipIframe" allowfullscreen></iframe>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const container = document.getElementById('videoContainer');
+            const addBtn = document.getElementById('addBtn');
+            const pipWindow = document.getElementById('pipWindow');
+            const pipHeader = document.getElementById('pipHeader');
+            const pipIframe = document.getElementById('pipIframe');
+            const pipClose = document.getElementById('pipClose');
+            let currentPipPlayer = null;
+            let isDragging = false;
+            let offsetX, offsetY;
+            
+            const channels = [
+                {number: 533, name: "VFZF", url: "aHR0cHM6Ly9taXp0di50b3AvdG90YWwvc3RyZWFtLTUzMy5waHA="},
+                {number: 531, name: "QW50ZW5hIDM=", url: "aHR0cHM6Ly9taXp0di50b3AvdG90YWwvc3RyZWFtLTUzMS5waHA="},
+                {number: 535, name: "Q3VhdHJv", url: "aHR0cHM6Ly9taXp0di50b3AvdG90YWwvc3RyZWFtLTUzNS5waHA="},
+                {number: 532, name: "VGVsZWNpbmNv", url: "aHR0cHM6Ly9taXp0di50b3AvdG90YWwvc3RyZWFtLTUzMi5waHA="},
+                {number: 534, name: "U2V4dGE=", url: "aHR0cHM6Ly9taXp0di50b3AvdG90YWwvc3RyZWFtLTUzNC5waHA="},
+                {number: 537, name: "RGF6biBGMQ==", url: "aHR0cHM6Ly9taXp0di50b3AvdG90YWwvc3RyZWFtLTUzNy5waHA="},
+                {number: 538, name: "RGF6biBMaWdh", url: "aHR0cHM6Ly9taXp0di50b3AvdG90YWwvc3RyZWFtLTUzOC5waHA="},
+                {number: "Op.2 Cloud", name: "RGF6biBGMQ==", url: "aHR0cHM6Ly9kdHZsaXZlZ3JhdGlzLmNvbS9jbi5waHA/aWQ9REFaTkYxRVM="},
+                {number: "Op.3", name: "RGF6biBGMQ==", url: "aHR0cHM6Ly9hbnRlbmFjZW50cmFsLnN0b3JlL2Rhem5mMS5waHA="},
+                {number: "Op.4 Cloud", name: "RGF6biBGMQ==", url: "aHR0cHM6Ly9kb21haW5wYXJhdG9kby5vbmxpbmUvY24ucGhwP2lkPUVTUE4xVA=="},
+				{number: "Op.5", name: "RGF6biBGMQ==", url: "aHR0cHM6Ly9kb21haW5wYXJhdG9kby5vbmxpbmUvY24ucGhwP2lkPURBWk5GMQ=="},
+				{number: "Solo directo", name: "RGF6biBGMQ==", url: "aHR0cHM6Ly90YXJqZXRhcm9qYWVudml2by5sYXQvcGxheWVyLzMvNjA="}
+				
+			
+            ];
+
+            function decodeBase64(str) {
+                try {
+                    return atob(str);
+                } catch (e) {
+                    return str;
+                }
+            }
+
+            function makePipDraggable() {
+                pipHeader.addEventListener('mousedown', startDrag);
+                document.addEventListener('mousemove', drag);
+                document.addEventListener('mouseup', endDrag);
+
+                function startDrag(e) {
+                    isDragging = true;
+                    const rect = pipWindow.getBoundingClientRect();
+                    offsetX = e.clientX - rect.left;
+                    offsetY = e.clientY - rect.top;
+                    pipWindow.style.cursor = 'grabbing';
+                    e.preventDefault();
+                }
+
+                function drag(e) {
+                    if (!isDragging) return;
+                    pipWindow.style.left = (e.clientX - offsetX) + 'px';
+                    pipWindow.style.top = (e.clientY - offsetY) + 'px';
+                }
+
+                function endDrag() {
+                    isDragging = false;
+                    pipWindow.style.cursor = 'move';
+                }
+            }
+
+            async function togglePip(player) {
+                const videoElement = player.querySelector('.main-iframe');
+                
+                // Intentar usar la API de Picture-in-Picture del navegador primero
+                if (document.pictureInPictureEnabled && !videoElement.disablePip) {
+                    try {
+                        if (document.pictureInPictureElement) {
+                            await document.exitPictureInPicture();
+                            currentPipPlayer = null;
+                        } else {
+                            await videoElement.requestPictureInPicture();
+                            currentPipPlayer = player;
+                        }
+                        return;
+                    } catch (error) {
+                        console.log("API PiP no disponible, usando PiP personalizado");
+                    }
+                }
+                
+                // Fallback a PiP personalizado
+                if (currentPipPlayer === player) {
+                    pipWindow.style.display = 'none';
+                    pipIframe.src = '';
+                    currentPipPlayer = null;
+                } else {
+                    pipIframe.src = videoElement.src;
+                    pipWindow.style.display = 'block';
+                    currentPipPlayer = player;
+                }
+            }
+
+            pipClose.addEventListener('click', () => {
+                pipWindow.style.display = 'none';
+                pipIframe.src = '';
+                currentPipPlayer = null;
+            });
+
+            function createPlayer(defaultChannel = 537) {
+                const player = document.createElement('div');
+                player.className = 'video-container';
+                
+                const videoWrapper = document.createElement('div');
+                videoWrapper.className = 'video-wrapper';
+                
+                const controls = document.createElement('div');
+                controls.className = 'controls';
+                
+                const select = document.createElement('select');
+                
+                channels.forEach(channel => {
+                    const option = document.createElement('option');
+                    option.value = channel.number;
+                    option.textContent = `${channel.number} - ${decodeBase64(channel.name)}`;
+                    if (channel.number == defaultChannel) option.selected = true;
+                    select.appendChild(option);
+                });
+                
+                const manualOption = document.createElement('option');
+                manualOption.value = "manual";
+                manualOption.textContent = "Introducir número...";
+                select.appendChild(manualOption);
+                
+                const numberInput = document.createElement('input');
+                numberInput.type = "number";
+                numberInput.placeholder = "Número";
+                numberInput.style.display = "none";
+                
+                const pipBtn = document.createElement('button');
+                pipBtn.className = 'btn btn-pip';
+                pipBtn.innerHTML = 'PIP';
+                pipBtn.addEventListener('click', () => togglePip(player));
+                
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'btn btn-delete';
+                deleteBtn.innerHTML = '×';
+                deleteBtn.addEventListener('click', () => {
+                    if (container.children.length > 1) {
+                        if (currentPipPlayer === player) {
+                            pipWindow.style.display = 'none';
+                            currentPipPlayer = null;
+                        }
+                        player.remove();
+                    } else {
+                        alert("Debe haber al menos un reproductor");
+                    }
+                });
+                
+                const iframe = document.createElement('iframe');
+                iframe.className = 'main-iframe';
+                const defaultChannelObj = channels.find(c => c.number == defaultChannel) || channels[5];
+                iframe.src = decodeBase64(defaultChannelObj.url);
+                iframe.allowFullscreen = true;
+                
+                // Permitir PiP en el iframe si el navegador lo soporta
+                iframe.allow = 'picture-in-picture';
+                
+                select.addEventListener('change', function() {
+                    if (this.value === "manual") {
+                        select.style.display = "none";
+                        numberInput.style.display = "block";
+                        numberInput.focus();
+                    } else {
+                        const selectedChannel = channels.find(c => c.number == this.value);
+                        iframe.src = decodeBase64(selectedChannel.url);
+                        if (currentPipPlayer === player) {
+                            pipIframe.src = iframe.src;
+                        }
+                    }
+                });
+                
+                numberInput.addEventListener('change', function() {
+                    if (this.value) {
+                        iframe.src = `https://miztv.top/total/stream-${this.value}.php`;
+                        select.style.display = "block";
+                        numberInput.style.display = "none";
+                        if (currentPipPlayer === player) {
+                            pipIframe.src = iframe.src;
+                        }
+                    }
+                });
+                
+                numberInput.addEventListener('blur', function() {
+                    if (!this.value) {
+                        select.style.display = "block";
+                        numberInput.style.display = "none";
+                    }
+                });
+                
+                controls.appendChild(select);
+                controls.appendChild(numberInput);
+                controls.appendChild(pipBtn);
+                controls.appendChild(deleteBtn);
+                
+                videoWrapper.appendChild(iframe);
+                player.appendChild(videoWrapper);
+                player.appendChild(controls);
+                
+                return player;
+            }
+            
+            function addPlayer(defaultChannel = 537) {
+                const player = createPlayer(defaultChannel);
+                container.appendChild(player);
+            }
+            
+            addPlayer(537);
+            addBtn.addEventListener('click', () => addPlayer());
+            makePipDraggable();
+        });
+    </script>
+</body>
+</html>
